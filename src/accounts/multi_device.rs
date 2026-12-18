@@ -92,6 +92,20 @@ impl DeviceManager {
         };
         Self::new(address, policy, env)
     }
+
+    /// Registers a device entry bound to a passkey public key.
+    ///
+    /// The device `key_id` is `sha256(public_key)` so passkey intents can be
+    /// checked against the device registry.
+    pub fn register_passkey_device(
+        &mut self,
+        env: &Env,
+        public_key: &BytesN<65>,
+        device_name: Symbol,
+    ) -> Result<DeviceKey, AccountError> {
+        let key_id = crate::accounts::secp256r1_auth::passkey_device_key_id(env, public_key);
+        self.register_device(env, key_id, device_name)
+    }
 }
 
 impl MultiDeviceProvider for DeviceManager {
@@ -270,6 +284,27 @@ mod tests {
             max_devices: 3,
             auto_revoke_after: 0,
         }
+    }
+
+    #[test]
+    fn test_register_passkey_device_uses_derived_key_id() {
+        let env = Env::default();
+        let contract_id = env.register(TestContract, ());
+        let addr = Address::generate(&env);
+
+        env.as_contract(&contract_id, || {
+            let mut manager = DeviceManager::new(addr, default_policy(), &env);
+            let public_key = BytesN::from_array(&env, &[4u8; 65]);
+            let device = manager
+                .register_passkey_device(&env, &public_key, symbol_short!("phone"))
+                .unwrap();
+
+            assert_eq!(
+                device.key_id,
+                crate::accounts::passkey_device_key_id(&env, &public_key)
+            );
+            assert_eq!(manager.active_device_count(&env), 1);
+        });
     }
 
     #[test]

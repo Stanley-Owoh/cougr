@@ -45,6 +45,7 @@ soroban-sdk = { version = "29.0.1", features = ["alloc"] }
 
 [dev-dependencies]
 cougr-core = { path = ".", features = ["testutils"] }
+p256 = { version = "0.13.2", default-features = false, features = ["ecdsa"] }
 soroban-sdk = { version = "29.0.1", features = ["testutils"] }
 
 [[bench]]

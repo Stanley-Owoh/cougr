@@ -31,6 +31,15 @@ use soroban_sdk::{contracttype, Address, Bytes, BytesN, Env, Symbol, Vec};
 
 use super::error::AccountError;
 
+/// Derives the deterministic device key ID for a passkey public key.
+///
+/// Binds a secp256r1 passkey to a `DeviceManager` entry by using
+/// `SHA-256(public_key_bytes)` as the device `key_id`.
+pub fn passkey_device_key_id(env: &Env, public_key: &BytesN<65>) -> BytesN<32> {
+    let bytes = public_key.to_bytes();
+    env.crypto().sha256(&bytes).to_bytes()
+}
+
 /// A registered secp256r1 public key for WebAuthn/Passkey auth.
 #[contracttype]
 #[derive(Clone, Debug)]
@@ -247,6 +256,14 @@ mod tests {
             let missing = symbol_short!("nope");
             assert!(Secp256r1Storage::find_by_label(&env, &addr, &missing).is_none());
         });
+    }
+
+    #[test]
+    fn test_passkey_device_key_id_matches_public_key_hash() {
+        let env = Env::default();
+        let key = make_key(&env, "passkey1", 1);
+        let digest = env.crypto().sha256(&key.public_key.to_bytes()).to_bytes();
+        assert_eq!(passkey_device_key_id(&env, &key.public_key), digest);
     }
 
     #[test]

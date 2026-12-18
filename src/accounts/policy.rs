@@ -69,14 +69,26 @@ impl Policy<SessionContext<'_>> for SessionPolicy {
 }
 
 /// Ensures a bound device key is active under the account's device policy.
+///
+/// A device is rejected when missing, explicitly revoked, or inactive past the
+/// policy's `auto_revoke_after` window (when configured).
 pub struct ActiveDevicePolicy;
 
 impl Policy<DeviceContext<'_>> for ActiveDevicePolicy {
     fn evaluate(&self, env: &Env, context: &DeviceContext<'_>) -> Result<(), AccountError> {
         let devices = DeviceStorage::load_devices(env, context.account);
+        let policy = DeviceStorage::load_policy(env, context.account);
         for i in 0..devices.len() {
             if let Some(device) = devices.get(i) {
                 if &device.key_id == context.key_id && device.is_active {
+                    if let Some(policy) = &policy {
+                        if policy.auto_revoke_after > 0
+                            && env.ledger().timestamp().saturating_sub(device.last_used)
+                                > policy.auto_revoke_after
+                        {
+                            return Err(AccountError::DeviceNotFound);
+                        }
+                    }
                     return Ok(());
                 }
             }

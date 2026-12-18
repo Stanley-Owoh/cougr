@@ -96,6 +96,28 @@ Current base signer implementations:
   - explicit non-fallback session path evaluated by the kernel
 - secp256r1 passkey signer
   - verifies signatures against registered passkeys
+  - once the account has at least one registered device, `authorize_passkey` also requires the passkey's bound device to be active (`ActiveDevicePolicy`) and updates `last_used` on success
+
+## Passkey-device binding
+
+Passkeys (`Secp256r1Storage`, keyed by label) and device records (`DeviceManager` /
+`DeviceStorage`, keyed by `key_id`) are linked by a deterministic id:
+
+`device_key_id = SHA-256(passkey_public_key_bytes)`
+
+Register the device with `DeviceManager::register_passkey_device` (or
+`register_device` with the id from `passkey_device_key_id`). The binding is
+opt-in for backward compatibility: accounts with no registered devices keep
+authorizing passkeys as
+before, even if a device policy is stored. Once an account has at least one
+registered device, passkey intents are rejected unless the passkey's bound
+device is active. This means revoking a device (or letting `auto_revoke_after`
+expire it) blocks that device's passkey, and re-registering restores access.
+A registered passkey with no matching device entry is also rejected at that
+point.
+
+Note: when the binding is active, successful passkey authorization performs an
+extra device `last_used` storage write.
 
 ## Policies
 

@@ -48,7 +48,9 @@ pub(crate) mod types;
 
 /// Passkey and WebAuthn helpers.
 pub mod passkey {
-    pub use super::secp256r1_auth::{verify_secp256r1, Secp256r1Key, Secp256r1Storage};
+    pub use super::secp256r1_auth::{
+        passkey_device_key_id, verify_secp256r1, Secp256r1Key, Secp256r1Storage,
+    };
 }
 
 // Curated root re-exports for the Beta accounts API.
@@ -63,7 +65,7 @@ pub use recovery::{
     Guardian, RecoverableAccount, RecoveryConfig, RecoveryProvider, RecoveryRequest,
 };
 pub use replay::ReplayProtection;
-pub use secp256r1_auth::{verify_secp256r1, Secp256r1Key, Secp256r1Storage};
+pub use secp256r1_auth::{passkey_device_key_id, verify_secp256r1, Secp256r1Key, Secp256r1Storage};
 pub use session_builder::{derive_session_key_id, SessionBuilder};
 pub use storage::SessionStorage;
 pub use traits::{CougrAccount, IntentAccount, SessionKeyProvider};
