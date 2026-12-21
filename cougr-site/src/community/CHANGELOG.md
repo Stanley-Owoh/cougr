@@ -31,6 +31,7 @@
 - **`cougr_core::accounts::AccountError::DuplicateDeviceKey`** - new error variant (code 45) returned when attempting to register a device key that is already active, distinguishing "device already registered" from "device limit reached"
 - **`cougr_core::accounts::AccountError::SessionKeyIdCollision`** - new error variant (code 46) returned when attempting to create a session key whose derived identifier matches an existing session
 - **`cougr_core::accounts::derive_session_key_id`** - deterministic session-key identifier derivation, so the Rust core and the TypeScript session client agree on session identity instead of re-deriving it off-chain
+- **`cougr_core::accounts::passkey_device_key_id`** and **`cougr_core::accounts::DeviceManager::register_passkey_device`** - deterministic passkey-to-device binding: derive a device `key_id` from a secp256r1 public key and register the matching device entry. Once an account has registered devices, passkey intents must resolve to an active bound device, so revoked, auto-revoked, or unbound passkeys are rejected
 - **`cougr_core::cors`** - CORS configuration validation and dynamic origin
   allowlist for HTTP gateways in front of a game contract: `CorsConfig`
   validates origins, methods, header names, and credential/wildcard

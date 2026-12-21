@@ -194,8 +194,6 @@ mod tests {
     use crate::accounts::secp256r1_auth::Secp256r1Key;
     use crate::accounts::storage::SessionStorage;
     use crate::accounts::types::{GameAction, SessionKey, SessionScope};
-    use p256::ecdsa::signature::hazmat::PrehashSigner;
-    use p256::ecdsa::SigningKey;
     use soroban_sdk::{
         contract, contractimpl, symbol_short, testutils::Address as _, testutils::Ledger as _, vec,
         Address, Bytes, BytesN, Env,
@@ -206,6 +204,44 @@ mod tests {
 
     #[contractimpl]
     impl TestContract {}
+
+    const OWNER_ADDRESS: &str = "GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H";
+    const CONTRACT_ADDRESS: &str = "CABAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAFNSZ";
+
+    const PASSKEY_PUBLIC_KEY: [u8; 65] = [
+        0x04, 0x1e, 0x18, 0x53, 0x2f, 0xd4, 0x75, 0x4c, 0x02, 0xf3, 0x04, 0x1d, 0x9c, 0x75, 0xce,
+        0xb3, 0x3b, 0x83, 0xff, 0xd8, 0x1a, 0xc7, 0xce, 0x4f, 0xe8, 0x82, 0xcc, 0xb1, 0xc9, 0x8b,
+        0xc5, 0x89, 0x6e, 0xa4, 0x6c, 0x31, 0x1c, 0x4e, 0x2f, 0xf4, 0x0d, 0xd9, 0x6a, 0x36, 0x53,
+        0xe6, 0xe4, 0x54, 0x45, 0xd3, 0x2d, 0xfe, 0x48, 0x6e, 0xce, 0xd7, 0x5c, 0x7a, 0x90, 0xc6,
+        0xa1, 0x88, 0x81, 0xc0, 0xa3,
+    ];
+    const OTHER_PASSKEY_PUBLIC_KEY: [u8; 65] = [
+        0x04, 0x62, 0x3c, 0xb2, 0x7b, 0x2a, 0x45, 0xb9, 0xa6, 0x13, 0xc0, 0x0d, 0x16, 0x5e, 0xdb,
+        0xe0, 0x82, 0x93, 0x1f, 0x0d, 0xc4, 0x46, 0x29, 0x8f, 0xe2, 0x7f, 0xed, 0x4b, 0x31, 0x12,
+        0x12, 0xa3, 0x75, 0x42, 0x9e, 0x5b, 0xfc, 0x65, 0x6e, 0x3b, 0x07, 0x55, 0x96, 0x63, 0xf2,
+        0x0a, 0xca, 0xb7, 0x16, 0x16, 0x3e, 0xa6, 0xdd, 0xbf, 0x25, 0x75, 0x7b, 0x9c, 0x24, 0x62,
+        0x57, 0xb2, 0x5a, 0x9f, 0xf2,
+    ];
+    const PASSKEY_ACTION_HASH: [u8; 32] = [
+        0xe3, 0x6e, 0x6d, 0x0f, 0x10, 0xb6, 0x67, 0x45, 0x66, 0xbd, 0xed, 0x8d, 0x49, 0x13, 0xa4,
+        0xcd, 0x42, 0x00, 0x0d, 0x70, 0xd3, 0xef, 0xd9, 0xbe, 0x22, 0x42, 0x3c, 0x2a, 0x17, 0xa6,
+        0xc3, 0x9c,
+    ];
+    const PASSKEY_SIGNATURE: [u8; 64] = [
+        0xdf, 0x62, 0xb8, 0x39, 0xac, 0x11, 0x3d, 0x76, 0x9a, 0xb5, 0x01, 0x5d, 0xac, 0x95, 0xae,
+        0x04, 0x58, 0xed, 0x49, 0x86, 0xd7, 0xf0, 0x4d, 0x4f, 0xdb, 0xf7, 0xc0, 0x09, 0x0b, 0xe8,
+        0xe7, 0x42, 0x3c, 0x30, 0x78, 0xca, 0x4d, 0xc5, 0x9d, 0xa0, 0xf9, 0x51, 0x68, 0x9a, 0x3c,
+        0xf8, 0xe4, 0x18, 0x74, 0xd8, 0x88, 0x01, 0x7c, 0xe7, 0xb7, 0x23, 0x7e, 0x36, 0x16, 0x94,
+        0xb2, 0x42, 0x1c, 0xae,
+    ];
+
+    fn fixed_context() -> (Env, Address, Address) {
+        let env = Env::default();
+        let owner = Address::from_str(&env, OWNER_ADDRESS);
+        let contract = Address::from_str(&env, CONTRACT_ADDRESS);
+        env.register_at(&contract, TestContract, ());
+        (env, owner, contract)
+    }
 
     fn make_action(env: &Env, name: &str) -> GameAction {
         GameAction {
@@ -356,11 +392,7 @@ mod tests {
         });
     }
 
-    fn make_passkey(env: &Env, label: &str, secret: [u8; 32]) -> Secp256r1Key {
-        let signing_key = SigningKey::from_slice(&secret).unwrap();
-        let encoded = signing_key.verifying_key().to_encoded_point(false);
-        let mut public_key = [0u8; 65];
-        public_key.copy_from_slice(encoded.as_bytes());
+    fn make_passkey(env: &Env, label: &str, public_key: [u8; 65]) -> Secp256r1Key {
         Secp256r1Key {
             public_key: BytesN::from_array(env, &public_key),
             label: soroban_sdk::Symbol::new(env, label),
@@ -368,43 +400,26 @@ mod tests {
         }
     }
 
-    fn passkey_intent(env: &Env, owner: &Address, label: &str, secret: [u8; 32]) -> SignedIntent {
-        let label = soroban_sdk::Symbol::new(env, label);
-        let unsigned = SignedIntent::passkey(
+    fn passkey_intent(env: &Env, owner: &Address) -> SignedIntent {
+        let intent = SignedIntent::passkey(
             env,
             owner.clone(),
-            label.clone(),
+            symbol_short!("pk1"),
             make_action(env, "move"),
             0,
             99999,
-            BytesN::from_array(env, &[0u8; 64]),
+            BytesN::from_array(env, &PASSKEY_SIGNATURE),
         );
-        let digest = env.crypto().sha256(&unsigned.action_hash.to_bytes());
-        let signing_key = SigningKey::from_slice(&secret).unwrap();
-        let signature: p256::ecdsa::Signature =
-            signing_key.sign_prehash(&digest.to_array()).unwrap();
-        let normalized = signature.normalize_s().unwrap_or(signature);
-        let signature_bytes: [u8; 64] = normalized.to_bytes().into();
-        SignedIntent::passkey(
-            env,
-            owner.clone(),
-            label,
-            unsigned.action,
-            unsigned.nonce,
-            unsigned.expires_at,
-            BytesN::from_array(env, &signature_bytes),
-        )
+        assert_eq!(intent.action_hash.to_array(), PASSKEY_ACTION_HASH);
+        intent
     }
 
     #[test]
     fn test_passkey_intent_rejected_when_device_revoked() {
-        let env = Env::default();
-        let contract_id = env.register(TestContract, ());
-        let owner = Address::generate(&env);
-        let secret = [7u8; 32];
+        let (env, owner, contract_id) = fixed_context();
 
         env.as_contract(&contract_id, || {
-            let key = make_passkey(&env, "pk1", secret);
+            let key = make_passkey(&env, "pk1", PASSKEY_PUBLIC_KEY);
             Secp256r1Storage::store(&env, &owner, &key);
 
             let mut devices = DeviceManager::new(
@@ -421,7 +436,7 @@ mod tests {
             devices.revoke_device(&env, &device.key_id).unwrap();
 
             let kernel = AccountKernel::new(owner.clone());
-            let intent = passkey_intent(&env, &owner, "pk1", secret);
+            let intent = passkey_intent(&env, &owner);
             assert_eq!(
                 kernel.authorize(&env, &intent),
                 Err(AccountError::DeviceNotFound)
@@ -431,13 +446,10 @@ mod tests {
 
     #[test]
     fn test_passkey_intent_allowed_after_device_reregister() {
-        let env = Env::default();
-        let contract_id = env.register(TestContract, ());
-        let owner = Address::generate(&env);
-        let secret = [7u8; 32];
+        let (env, owner, contract_id) = fixed_context();
 
         env.as_contract(&contract_id, || {
-            let key = make_passkey(&env, "pk1", secret);
+            let key = make_passkey(&env, "pk1", PASSKEY_PUBLIC_KEY);
             Secp256r1Storage::store(&env, &owner, &key);
 
             let mut devices = DeviceManager::new(
@@ -463,7 +475,7 @@ mod tests {
             });
 
             let kernel = AccountKernel::new(owner.clone());
-            let intent = passkey_intent(&env, &owner, "pk1", secret);
+            let intent = passkey_intent(&env, &owner);
             assert_eq!(
                 kernel.authorize(&env, &intent).unwrap().method,
                 AuthMethod::Passkey
@@ -484,13 +496,10 @@ mod tests {
 
     #[test]
     fn test_passkey_intent_rejected_when_device_auto_revoked_by_inactivity() {
-        let env = Env::default();
-        let contract_id = env.register(TestContract, ());
-        let owner = Address::generate(&env);
-        let secret = [9u8; 32];
+        let (env, owner, contract_id) = fixed_context();
 
         env.as_contract(&contract_id, || {
-            let key = make_passkey(&env, "pk1", secret);
+            let key = make_passkey(&env, "pk1", PASSKEY_PUBLIC_KEY);
             Secp256r1Storage::store(&env, &owner, &key);
 
             let mut devices = DeviceManager::new(
@@ -510,7 +519,7 @@ mod tests {
             });
 
             let kernel = AccountKernel::new(owner.clone());
-            let intent = passkey_intent(&env, &owner, "pk1", secret);
+            let intent = passkey_intent(&env, &owner);
             assert_eq!(
                 kernel.authorize(&env, &intent),
                 Err(AccountError::DeviceNotFound)
@@ -520,17 +529,14 @@ mod tests {
 
     #[test]
     fn test_passkey_intent_without_device_registry_still_works() {
-        let env = Env::default();
-        let contract_id = env.register(TestContract, ());
-        let owner = Address::generate(&env);
-        let secret = [11u8; 32];
+        let (env, owner, contract_id) = fixed_context();
 
         env.as_contract(&contract_id, || {
-            let key = make_passkey(&env, "pk1", secret);
+            let key = make_passkey(&env, "pk1", PASSKEY_PUBLIC_KEY);
             Secp256r1Storage::store(&env, &owner, &key);
 
             let kernel = AccountKernel::new(owner.clone());
-            let intent = passkey_intent(&env, &owner, "pk1", secret);
+            let intent = passkey_intent(&env, &owner);
             assert_eq!(
                 kernel.authorize(&env, &intent).unwrap().method,
                 AuthMethod::Passkey
@@ -540,13 +546,10 @@ mod tests {
 
     #[test]
     fn test_passkey_intent_with_empty_device_registry_still_works() {
-        let env = Env::default();
-        let contract_id = env.register(TestContract, ());
-        let owner = Address::generate(&env);
-        let secret = [13u8; 32];
+        let (env, owner, contract_id) = fixed_context();
 
         env.as_contract(&contract_id, || {
-            let key = make_passkey(&env, "pk1", secret);
+            let key = make_passkey(&env, "pk1", PASSKEY_PUBLIC_KEY);
             Secp256r1Storage::store(&env, &owner, &key);
             DeviceManager::new(
                 owner.clone(),
@@ -558,7 +561,7 @@ mod tests {
             );
 
             let kernel = AccountKernel::new(owner.clone());
-            let intent = passkey_intent(&env, &owner, "pk1", secret);
+            let intent = passkey_intent(&env, &owner);
             assert_eq!(
                 kernel.authorize(&env, &intent).unwrap().method,
                 AuthMethod::Passkey
@@ -568,13 +571,10 @@ mod tests {
 
     #[test]
     fn test_unbound_passkey_intent_rejected_when_devices_registered() {
-        let env = Env::default();
-        let contract_id = env.register(TestContract, ());
-        let owner = Address::generate(&env);
-        let secret = [17u8; 32];
+        let (env, owner, contract_id) = fixed_context();
 
         env.as_contract(&contract_id, || {
-            let key = make_passkey(&env, "pk1", secret);
+            let key = make_passkey(&env, "pk1", PASSKEY_PUBLIC_KEY);
             Secp256r1Storage::store(&env, &owner, &key);
 
             let mut devices = DeviceManager::new(
@@ -585,16 +585,54 @@ mod tests {
                 },
                 &env,
             );
-            let other = make_passkey(&env, "other", [19u8; 32]);
+            let other = make_passkey(&env, "other", OTHER_PASSKEY_PUBLIC_KEY);
             devices
                 .register_passkey_device(&env, &other.public_key, symbol_short!("laptop"))
                 .unwrap();
 
             let kernel = AccountKernel::new(owner.clone());
-            let intent = passkey_intent(&env, &owner, "pk1", secret);
+            let intent = passkey_intent(&env, &owner);
             assert_eq!(
                 kernel.authorize(&env, &intent),
                 Err(AccountError::DeviceNotFound)
+            );
+        });
+    }
+
+    #[test]
+    #[should_panic]
+    fn test_passkey_intent_rejects_invalid_signature() {
+        let (env, owner, contract_id) = fixed_context();
+
+        env.as_contract(&contract_id, || {
+            let key = make_passkey(&env, "pk1", PASSKEY_PUBLIC_KEY);
+            Secp256r1Storage::store(&env, &owner, &key);
+
+            let mut signature = PASSKEY_SIGNATURE;
+            signature[0] ^= 0x01;
+            let mut intent = passkey_intent(&env, &owner);
+            intent.proof.signature = BytesN::from_array(&env, &signature);
+
+            let kernel = AccountKernel::new(owner.clone());
+            let _ = kernel.authorize(&env, &intent);
+        });
+    }
+
+    #[test]
+    fn test_passkey_intent_rejects_modified_challenge() {
+        let (env, owner, contract_id) = fixed_context();
+
+        env.as_contract(&contract_id, || {
+            let key = make_passkey(&env, "pk1", PASSKEY_PUBLIC_KEY);
+            Secp256r1Storage::store(&env, &owner, &key);
+
+            let mut intent = passkey_intent(&env, &owner);
+            intent.nonce = 1;
+
+            let kernel = AccountKernel::new(owner.clone());
+            assert_eq!(
+                kernel.authorize(&env, &intent),
+                Err(AccountError::InvalidIntent)
             );
         });
     }

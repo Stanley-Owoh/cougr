@@ -438,7 +438,6 @@ name = "cougr-core"
 version = "1.1.0"
 dependencies = [
  "cougr-core",
- "p256",
  "soroban-sdk",
 ]
 
